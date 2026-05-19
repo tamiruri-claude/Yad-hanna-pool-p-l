@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>🏊 Yad Hanna Pool — P&L Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@12.1.2/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@12.1.2/modules/accessibility.js"></script>
+<style>
+:root {
+  --color-bg: #ffffff;
+  --color-bg-secondary: #f4f5f7;
+  --color-text: #172b4d;
+  --color-text-secondary: #44546f;
+  --color-text-muted: #8993a4;
+  --color-border-light: #ebecf0;
+  --color-border: #dfe1e6;
+  --color-surface: #ffffff;
+  --color-surface-hover: #f0f1f4;
+  --color-primary: #0052CC;
+  --color-success: #36b37e;
+  --color-error: #de350b;
+  --color-warning: #ff991f;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'SF Mono', Consolas, 'Courier New', monospace;
+  --radius-md: 8px;
+}
+body {
+  background: var(--color-bg);
+  margin: 0 auto;
+  padding: 32px 24px;
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  max-width: 1100px;
+}
+h1 { margin: 0 0 4px; font-size: 24px; font-weight: 700; }
+.subtitle { color: var(--color-text-muted); font-size: 13px; margin-bottom: 24px; }
+.card {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border-light);
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.card-title { font-size: 14px; font-weight: 600; margin-bottom: 14px; color: var(--color-text-secondary); }
+.form-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group label { font-size: 12px; color: var(--color-text-muted); font-weight: 500; }
+.form-group select, .form-group input {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: 13px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  min-width: 110px;
+}
+.form-group select:focus, .form-group input:focus { outline: 2px solid var(--color-primary); border-color: transparent; }
+button.primary {
+  background: var(--color-primary);
+  color: #fff;
+  border: none;
+  padding: 9px 18px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+button.primary:hover { opacity: 0.85; }
+button.secondary {
+  background: transparent;
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+  padding: 9px 18px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+button.secondary:hover { background: var(--color-surface-hover); }
+.kpi-row { display: flex; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+.kpi {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border-light);
+  border-radius: 8px;
+  padding: 16px 20px;
+  flex: 1;
+  min-width: 130px;
+}
+.kpi-label { font-size: 11px; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+.kpi-value { font-size: 20px; font-weight: 700; font-family: var(--font-mono); }
+.kpi-value.positive { color: var(--color-success); }
+.kpi-value.negative { color: var(--color-error); }
+.kpi-value.neutral { color: var(--color-text); }
+.kpi-sub { font-size: 11px; color: var(--color-text-muted); margin-top: 2px; }
+table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 12px; }
+th { text-align: right; color: var(--color-text-muted); font-weight: 500; padding: 6px 6px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+th:first-child { text-align: left; }
+td { padding: 6px 6px; text-align: right; border-bottom: 1px solid var(--color-border-light); font-family: var(--font-mono); font-size: 11px; }
+td:first-child { text-align: left; font-family: var(--font-sans); font-weight: 500; }
+.tab-bar { display: flex; gap: 0; border-bottom: 1px solid var(--color-border-light); margin-bottom: 16px; }
+.tab { padding: 10px 20px; font-size: 14px; cursor: pointer; color: var(--color-text-muted); border-bottom: 2px solid transparent; transition: all 0.15s; user-select: none; }
+.tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); font-weight: 600; }
+.tab:hover:not(.active) { color: var(--color-text-secondary); }
+.hidden { display: none; }
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: var(--color-success); color: #fff; padding: 10px 20px;
+  border-radius: 8px; font-size: 13px; font-weight: 500;
+  opacity: 0; transition: opacity 0.3s; z-index: 999;
+}
+.toast.show { opacity: 1; }
+.breakdown-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 8px; }
+.breakdown-row .form-group { flex: 1; min-width: 80px; }
+.breakdown-row .form-group label { font-size: 11px; }
+</style>
+</head>
+<body>
+
+<h1>🏊 Yad Hanna Pool — P&L Tracker</h1>
+<p class="subtitle">Weekly tracking of actuals vs. projections (Worst Case &amp; Break Even) · Data saved in browser</p>
+
+<div class="tab-bar">
+  <div class="tab active" data-tab="dashboard" onclick="switchTab('dashboard')">📊 Dashboard</div>
+  <div class="tab" data-tab="log" onclick="switchTab('log')">✏️ Log Actuals</div>
+  <div class="tab" data-tab="data" onclick="switchTab('data')">📋 Data Table</div>
+</div>
+
+<div id="tab-dashboard">
+  <div class="kpi-row" id="kpis"></div>
+  <div class="kpi-row" id="breakdown-kpis" style="gap:10px;margin-bottom:14px;"></div>
+  <div class="card">
+    <div class="card-title">Cumulative Income: Actual vs. Expected</div>
+    <div id="chart-income" style="height: 320px;"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Cumulative P&L (Income − Expenses)</div>
+    <div id="chart-pnl" style="height: 320px;"></div>
+  </div>
+</div>
+
+<div id="tab-log" class="hidden">
+  <div class="card">
+    <div class="card-title">Log Weekly Actuals</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Week</label>
+        <select id="sel-week" onchange="loadWeekValues()"></select>
+      </div>
+      <div class="form-group">
+        <label>Total Income (₪)</label>
+        <input type="number" id="inp-income" placeholder="0">
+      </div>
+      <div class="form-group">
+        <label>Total Expenses (₪)</label>
+        <input type="number" id="inp-expenses" placeholder="0">
+      </div>
+      <button class="primary" onclick="saveEntry()">💾 Save</button>
+    </div>
+    <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--color-border-light);">
+      <div class="card-title">💡 Income Breakdown Calculator</div>
+      <div class="breakdown-row">
+        <div class="form-group"><label>Subscriptions (#)</label><input type="number" id="bd-subs" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Midweek Passes (#)</label><input type="number" id="bd-midweek" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Weekend Passes (#)</label><input type="number" id="bd-weekend" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Single Entries (#)</label><input type="number" id="bd-single" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Events (₪)</label><input type="number" id="bd-events" placeholder="0" min="0"></div>
+        <button class="secondary" onclick="calcFromBreakdown()">🧮 Calculate</button>
+      </div>
+      <p style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">
+        Prices: Subscription ₪1,800 · Midweek ₪450 · Weekend ₪700 · Single ₪80
+      </p>
+    </div>
+    <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--color-border-light); display:flex; gap:12px;">
+      <button class="secondary" onclick="exportData()">📥 Export JSON</button>
+      <button class="secondary" onclick="importPrompt()">📤 Import JSON</button>
+      <button class="secondary" onclick="resetData()" style="color:var(--color-error);border-color:var(--color-error);">🗑️ Reset All Data</button>
+      <input type="file" id="importFile" class="hidden" accept=".json" onchange="importData(event)">
+    </div>
+  </div>
+</div>
+
+<div id="tab-data" class="hidden">
+  <div class="card">
+    <div class="card-title">Weekly Data Summary</div>
+    <div style="overflow-x:auto;"><table id="data-table"></table></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// === DATA FROM EXCEL (Pool PNL v1.xlsx) ===
+var weeks = ['22/5','24/5','31/5','7/6','14/6','21/6','28/6','5/7','12/7','19/7','26/7','2/8','9/8','16/8','23/8','30/8'];
+var expectedExpenses = [165000,5000,16000,19000,31000,31000,31000,31000,31000,31000,31000,31000,31000,31000,31000,33000];
+var expectedWorst = [243700,21100,21100,24550,15550,21300,15850,6950,6950,6950,6950,3500,3500,1200,1200,1200];
+var expectedBreakEven = [243700,45450,67850,42450,42450,34800,25800,14700,14700,11950,11950,6550,5650,5650,2900,2900];
+
+var PRICE_SUB = 1800;
+var PRICE_MIDWEEK = 450;
+var PRICE_WEEKEND = 700;
+var PRICE_SINGLE = 80;
+
+var STORAGE_KEY = 'yadhanna_pool_pnl_v2';
+
+var memStore = {};
+function sGet(k) { try { return localStorage.getItem(k); } catch(e) { return memStore[k] || null; } }
+function sSet(k, v) { try { localStorage.setItem(k, v); } catch(e) { memStore[k] = v; } }
+
+function loadActuals() {
+  var raw = sGet(STORAGE_KEY);
+  if (raw) { try { return JSON.parse(raw); } catch(e) {} }
+  var data = {};
+  for (var i = 0; i < weeks.length; i++) {
+    data[weeks[i]] = { income: i === 0 ? 243700 : 0, expenses: i === 0 ? 165000 : 0, subs: 0, midweek: 0, weekend: 0, single: 0, events: 0 };
+  }
+  return data;
+}
+
+function saveActuals(data) { sSet(STORAGE_KEY, JSON.stringify(data)); }
+
+function switchTab(tab) {
+  var tabs = document.querySelectorAll('.tab');
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === tab);
+  }
+  var panels = ['dashboard','log','data'];
+  for (var i = 0; i < panels.length; i++) {
+    document.getElementById('tab-' + panels[i]).classList.toggle('hidden', panels[i] !== tab);
+  }
+  if (tab === 'dashboard') renderDashboard();
+  if (tab === 'data') renderTable();
+}
+
+function populateWeekSelect() {
+  var sel = document.getElementById('sel-week');
+  sel.innerHTML = '';
+  for (var i = 0; i < weeks.length; i++) {
+    var opt = document.createElement('option');
+    opt.value = weeks[i];
+    opt.textContent = weeks[i];
+    sel.appendChild(opt);
+  }
+  var actuals = loadActuals();
+  for (var i = 1; i < weeks.length; i++) {
+    var entry = actuals[weeks[i]] || {income:0, expenses:0};
+    if (entry.income === 0 && entry.expenses === 0) {
+      sel.value = weeks[i];
+      break;
+    }
+  }
+}
+
+function loadWeekValues() {
+  var week = document.getElementById('sel-week').value;
+  var actuals = loadActuals();
+  var entry = actuals[week] || {income:0, expenses:0};
+  document.getElementById('inp-income').value = entry.income || '';
+  document.getElementById('inp-expenses').value = entry.expenses || '';
+  document.getElementById('bd-subs').value = entry.subs || '';
+  document.getElementById('bd-midweek').value = entry.midweek || '';
+  document.getElementById('bd-weekend').value = entry.weekend || '';
+  document.getElementById('bd-single').value = entry.single || '';
+  document.getElementById('bd-events').value = entry.events || '';
+}
+
+function calcFromBreakdown() {
+  var subs = parseInt(document.getElementById('bd-subs').value) || 0;
+  var midweek = parseInt(document.getElementById('bd-midweek').value) || 0;
+  var weekend = parseInt(document.getElementById('bd-weekend').value) || 0;
+  var single = parseInt(document.getElementById('bd-single').value) || 0;
+  var events = parseInt(document.getElementById('bd-events').value) || 0;
+  var total = subs * PRICE_SUB + midweek * PRICE_MIDWEEK + weekend * PRICE_WEEKEND + single * PRICE_SINGLE + events;
+  document.getElementById('inp-income').value = total;
+  showToast('Calculated: ₪' + total.toLocaleString());
+}
+
+function saveEntry() {
+  var week = document.getElementById('sel-week').value;
+  var income = parseFloat(document.getElementById('inp-income').value) || 0;
+  var expenses = parseFloat(document.getElementById('inp-expenses').value) || 0;
+  var subs = parseInt(document.getElementById('bd-subs').value) || 0;
+  var midweek = parseInt(document.getElementById('bd-midweek').value) || 0;
+  var weekend = parseInt(document.getElementById('bd-weekend').value) || 0;
+  var single = parseInt(document.getElementById('bd-single').value) || 0;
+  var events = parseInt(document.getElementById('bd-events').value) || 0;
+  var actuals = loadActuals();
+  actuals[week] = { income: income, expenses: expenses, subs: subs, midweek: midweek, weekend: weekend, single: single, events: events };
+  saveActuals(actuals);
+  document.getElementById('inp-income').value = '';
+  document.getElementById('inp-expenses').value = '';
+  document.getElementById('bd-subs').value = '';
+  document.getElementById('bd-midweek').value = '';
+  document.getElementById('bd-weekend').value = '';
+  document.getElementById('bd-single').value = '';
+  document.getElementById('bd-events').value = '';
+  showToast('Saved week ' + week);
+  var idx = weeks.indexOf(week);
+  if (idx < weeks.length - 1) {
+    document.getElementById('sel-week').value = weeks[idx + 1];
+  }
+}
+
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(function() { t.classList.remove('show'); }, 2500);
+}
+
+function cumulative(arr) {
+  var result = [];
+  var sum = 0;
+  for (var i = 0; i < arr.length; i++) {
+    sum += arr[i];
+    result.push(sum);
+  }
+  return result;
+}
+
+function renderDashboard() {
+  var actuals = loadActuals();
+  var actualIncome = [];
+  var actualExpenses = [];
+  for (var i = 0; i < weeks.length; i++) {
+    var entry = actuals[weeks[i]] || {income:0, expenses:0};
+    actualIncome.push(entry.income);
+    actualExpenses.push(entry.expenses);
+  }
+
+  var cumActualIncome = cumulative(actualIncome);
+  var cumActualExpenses = cumulative(actualExpenses);
+  var cumWorst = cumulative(expectedWorst);
+  var cumBreakEven = cumulative(expectedBreakEven);
+  var cumExpExpenses = cumulative(expectedExpenses);
+
+  var totalActualIncome = cumActualIncome[cumActualIncome.length - 1];
+  var totalActualExpenses = cumActualExpenses[cumActualExpenses.length - 1];
+  var actualPnl = totalActualIncome - totalActualExpenses;
+
+  var lastLogged = 0;
+  for (var i = weeks.length - 1; i >= 0; i--) {
+    var e = actuals[weeks[i]] || {};
+    if (e.income > 0 || e.expenses > 0) { lastLogged = i; break; }
+  }
+
+  var cumBEAtPoint = cumBreakEven[lastLogged];
+  var diff = cumActualIncome[lastLogged] - cumBEAtPoint;
+  var diffPct = cumBEAtPoint > 0 ? ((diff / cumBEAtPoint) * 100).toFixed(1) : '0';
+
+  document.getElementById('kpis').innerHTML =
+    '<div class="kpi"><div class="kpi-label">Actual Income (to date)</div><div class="kpi-value neutral">₪' + totalActualIncome.toLocaleString() + '</div><div class="kpi-sub">Through ' + weeks[lastLogged] + '</div></div>' +
+    '<div class="kpi"><div class="kpi-label">Actual Expenses</div><div class="kpi-value neutral">₪' + totalActualExpenses.toLocaleString() + '</div></div>' +
+    '<div class="kpi"><div class="kpi-label">Actual P&L</div><div class="kpi-value ' + (actualPnl >= 0 ? 'positive' : 'negative') + '">₪' + actualPnl.toLocaleString() + '</div><div class="kpi-sub">' + (actualPnl >= 0 ? 'Profit' : 'Loss') + '</div></div>' +
+    '<div class="kpi"><div class="kpi-label">vs. Break Even Target</div><div class="kpi-value ' + (diff >= 0 ? 'positive' : 'negative') + '">' + (diff >= 0 ? '+' : '') + diffPct + '%</div><div class="kpi-sub">' + (diff >= 0 ? 'Ahead' : 'Behind') + ' by ₪' + Math.abs(diff).toLocaleString() + '</div></div>';
+
+  // Breakdown totals
+  var totalSubs = 0, totalMidweek = 0, totalWeekend = 0, totalSingle = 0, totalEvents = 0;
+  for (var i = 0; i < weeks.length; i++) {
+    var e = actuals[weeks[i]] || {};
+    totalSubs += (e.subs || 0);
+    totalMidweek += (e.midweek || 0);
+    totalWeekend += (e.weekend || 0);
+    totalSingle += (e.single || 0);
+    totalEvents += (e.events || 0);
+  }
+  document.getElementById('breakdown-kpis').innerHTML =
+    '<div class="kpi" style="padding:10px 14px;min-width:80px;"><div class="kpi-label">Subscriptions</div><div class="kpi-value neutral" style="font-size:16px;">' + totalSubs + '</div></div>' +
+    '<div class="kpi" style="padding:10px 14px;min-width:80px;"><div class="kpi-label">Midweek Passes</div><div class="kpi-value neutral" style="font-size:16px;">' + totalMidweek + '</div></div>' +
+    '<div class="kpi" style="padding:10px 14px;min-width:80px;"><div class="kpi-label">Weekend Passes</div><div class="kpi-value neutral" style="font-size:16px;">' + totalWeekend + '</div></div>' +
+    '<div class="kpi" style="padding:10px 14px;min-width:80px;"><div class="kpi-label">Single Entries</div><div class="kpi-value neutral" style="font-size:16px;">' + totalSingle + '</div></div>' +
+    '<div class="kpi" style="padding:10px 14px;min-width:80px;"><div class="kpi-label">Events Income</div><div class="kpi-value neutral" style="font-size:16px;">₪' + totalEvents.toLocaleString() + '</div></div>';
+
+  // Income chart
+  Highcharts.chart('chart-income', {
+    chart: { type: 'areaspline', backgroundColor: 'transparent' },
+    title: { text: null },
+    xAxis: { categories: weeks, labels: { style: { color: '#44546f', fontSize: '11px' } }, lineColor: '#ebecf0' },
+    yAxis: { title: { text: '₪ (Cumulative)' }, labels: { formatter: function() { return (this.value/1000).toFixed(0) + 'K'; } }, gridLineColor: '#ebecf0' },
+    tooltip: { shared: true, pointFormatter: function() { return '<span style="color:' + this.color + '">\u25CF</span> ' + this.series.name + ': <b>₪' + this.y.toLocaleString() + '</b><br/>'; } },
+    plotOptions: { areaspline: { fillOpacity: 0.06, marker: { radius: 3 } } },
+    series: [
+      { name: 'Actual Income', data: cumActualIncome, color: '#0052CC', lineWidth: 3, zIndex: 3 },
+      { name: 'Break Even', data: cumBreakEven, color: '#36b37e', dashStyle: 'Dash', lineWidth: 2, zIndex: 2 },
+      { name: 'Worst Case', data: cumWorst, color: '#ff991f', dashStyle: 'Dot', lineWidth: 2, zIndex: 1 },
+      { name: 'Expected Expenses', data: cumExpExpenses, color: '#de350b', dashStyle: 'LongDash', lineWidth: 1.5, zIndex: 0 }
+    ],
+    legend: { itemStyle: { fontSize: '11px' } },
+    credits: { enabled: false }
+  });
+
+  // PNL chart
+  var cumActualPnl = [];
+  var cumWorstPnl = [];
+  var cumBEPnl = [];
+  for (var i = 0; i < weeks.length; i++) {
+    cumActualPnl.push(cumActualIncome[i] - cumActualExpenses[i]);
+    cumWorstPnl.push(cumWorst[i] - cumExpExpenses[i]);
+    cumBEPnl.push(cumBreakEven[i] - cumExpExpenses[i]);
+  }
+
+  Highcharts.chart('chart-pnl', {
+    chart: { type: 'areaspline', backgroundColor: 'transparent' },
+    title: { text: null },
+    xAxis: { categories: weeks, labels: { style: { color: '#44546f', fontSize: '11px' } }, lineColor: '#ebecf0' },
+    yAxis: { title: { text: '₪ (Cumulative P&L)' }, labels: { formatter: function() { return (this.value/1000).toFixed(0) + 'K'; } }, gridLineColor: '#ebecf0', plotLines: [{ value: 0, color: '#dfe1e6', width: 1, dashStyle: 'Dash' }] },
+    tooltip: { shared: true, pointFormatter: function() { return '<span style="color:' + this.color + '">\u25CF</span> ' + this.series.name + ': <b>₪' + this.y.toLocaleString() + '</b><br/>'; } },
+    plotOptions: { areaspline: { fillOpacity: 0.06, marker: { radius: 3 } } },
+    series: [
+      { name: 'Actual P&L', data: cumActualPnl, color: '#0052CC', lineWidth: 3, zIndex: 3 },
+      { name: 'Break Even P&L', data: cumBEPnl, color: '#36b37e', dashStyle: 'Dash', lineWidth: 2, zIndex: 2 },
+      { name: 'Worst Case P&L', data: cumWorstPnl, color: '#ff991f', dashStyle: 'Dot', lineWidth: 2, zIndex: 1 }
+    ],
+    legend: { itemStyle: { fontSize: '11px' } },
+    credits: { enabled: false }
+  });
+}
+
+function renderTable() {
+  var actuals = loadActuals();
+  var cumAI = 0, cumAE = 0, cumBE = 0, cumW = 0, cumEE = 0;
+  var html = '<thead><tr><th style="text-align:left">Week</th><th>Income</th><th>Expenses</th><th>P&L</th><th>Cumul P&L</th><th>Break Even (cum)</th><th>Worst (cum)</th><th>Gap vs BE</th></tr></thead><tbody>';
+  for (var i = 0; i < weeks.length; i++) {
+    var w = weeks[i];
+    var entry = actuals[w] || {income:0, expenses:0};
+    var ai = entry.income;
+    var ae = entry.expenses;
+    cumAI += ai; cumAE += ae; cumBE += expectedBreakEven[i]; cumW += expectedWorst[i]; cumEE += expectedExpenses[i];
+    var weekPnl = ai - ae;
+    var cumPnl = cumAI - cumAE;
+    var cumBEPnl = cumBE - cumEE;
+    var gap = cumPnl - cumBEPnl;
+    var hasData = ai > 0 || ae > 0;
+    html += '<tr style="' + (!hasData ? 'opacity:0.4' : '') + '">' +
+      '<td>' + w + '</td>' +
+      '<td>₪' + ai.toLocaleString() + '</td>' +
+      '<td>₪' + ae.toLocaleString() + '</td>' +
+      '<td style="color:' + (weekPnl >= 0 ? '#36b37e' : '#de350b') + '">₪' + weekPnl.toLocaleString() + '</td>' +
+      '<td style="color:' + (cumPnl >= 0 ? '#36b37e' : '#de350b') + '"><b>₪' + cumPnl.toLocaleString() + '</b></td>' +
+      '<td>₪' + cumBEPnl.toLocaleString() + '</td>' +
+      '<td>₪' + (cumW - cumEE).toLocaleString() + '</td>' +
+      '<td style="color:' + (gap >= 0 ? '#36b37e' : '#de350b') + '">' + (gap >= 0 ? '+' : '') + '₪' + gap.toLocaleString() + '</td>' +
+      '</tr>';
+  }
+  html += '</tbody>';
+  document.getElementById('data-table').innerHTML = html;
+}
+
+function exportData() {
+  var data = loadActuals();
+  var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'yadhanna_pool_actuals_' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+}
+
+function importPrompt() { document.getElementById('importFile').click(); }
+function importData(event) {
+  var file = event.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      var data = JSON.parse(e.target.result);
+      saveActuals(data);
+      showToast('Data imported!');
+      renderDashboard();
+      populateWeekSelect();
+    } catch (err) { showToast('Invalid JSON file'); }
+  };
+  reader.readAsText(file);
+}
+
+function resetData() {
+  if (!confirm('Are you sure? This will delete all logged actuals and reset to starting values (week 22/5 only).')) return;
+  var data = {};
+  for (var i = 0; i < weeks.length; i++) {
+    data[weeks[i]] = { income: i === 0 ? 243700 : 0, expenses: i === 0 ? 165000 : 0, subs: 0, midweek: 0, weekend: 0, single: 0, events: 0 };
+  }
+  saveActuals(data);
+  showToast('Data reset to initial state');
+  populateWeekSelect();
+  renderDashboard();
+}
+
+// Init
+populateWeekSelect();
+renderDashboard();
+</script>
+</body>
+</html>
