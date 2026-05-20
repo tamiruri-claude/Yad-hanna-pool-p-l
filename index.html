@@ -5,6 +5,7 @@
 <title>🏊 Yad Hanna Pool — P&L Tracker</title>
 <script src="https://cdn.jsdelivr.net/npm/highcharts@12.1.2/highcharts.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/highcharts@12.1.2/modules/accessibility.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 :root {
   --color-bg: #ffffff;
@@ -114,12 +115,16 @@ td:first-child { text-align: left; font-family: var(--font-sans); font-weight: 5
 .breakdown-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 8px; }
 .breakdown-row .form-group { flex: 1; min-width: 80px; }
 .breakdown-row .form-group label { font-size: 11px; }
+.snapshot-bar { background: var(--color-bg-secondary); border: 1px solid var(--color-border-light); border-radius: 6px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; font-size: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.snapshot-bar select { padding: 5px 8px; border: 1px solid var(--color-border); border-radius: 4px; font-size: 11px; font-family: var(--font-mono); }
+.snapshot-bar .label { color: var(--color-text-muted); font-weight: 500; }
+.section-title { font-size: 12px; font-weight: 600; color: var(--color-text-secondary); margin: 16px 0 8px; text-transform: uppercase; letter-spacing: 0.03em; }
 </style>
 </head>
 <body>
 
 <h1>🏊 Yad Hanna Pool — P&L Tracker</h1>
-<p class="subtitle">Weekly tracking of actuals vs. projections (Worst Case &amp; Break Even) · Data saved in browser</p>
+<p class="subtitle">Weekly tracking of actuals vs. projections (Worst Case &amp; Break Even) · Data auto-saved every 15 min</p>
 
 <div class="tab-bar">
   <div class="tab active" data-tab="dashboard" onclick="switchTab('dashboard')">📊 Dashboard</div>
@@ -172,11 +177,34 @@ td:first-child { text-align: left; font-family: var(--font-sans); font-weight: 5
         Prices: Subscription ₪1,800 · Midweek ₪450 · Weekend ₪700 · Single ₪80
       </p>
     </div>
-    <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--color-border-light); display:flex; gap:12px;">
-      <button class="secondary" onclick="exportData()">📥 Export JSON</button>
-      <button class="secondary" onclick="importPrompt()">📤 Import JSON</button>
-      <button class="secondary" onclick="resetData()" style="color:var(--color-error);border-color:var(--color-error);">🗑️ Reset All Data</button>
-      <input type="file" id="importFile" class="hidden" accept=".json" onchange="importData(event)">
+
+    <!-- DATA MANAGEMENT -->
+    <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--color-border-light);">
+      <div class="section-title">📂 Data Management</div>
+
+      <!-- Time Travel -->
+      <div class="snapshot-bar">
+        <span class="label">⏪ Restore from auto-save:</span>
+        <select id="snapshot-select"></select>
+        <button class="secondary" onclick="restoreSnapshot()" style="padding:5px 12px;">Restore</button>
+        <span style="color:var(--color-text-muted);font-size:11px;">Auto-saved every 15 min (keeps last 2 hours)</span>
+      </div>
+
+      <!-- Excel Import/Export -->
+      <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+        <button class="secondary" onclick="exportExcel()">📥 Export to Excel</button>
+        <button class="secondary" onclick="document.getElementById('xlsxImport').click()">📤 Import from Excel</button>
+        <button class="secondary" onclick="downloadTemplate()">📄 Download Excel Template</button>
+        <input type="file" id="xlsxImport" class="hidden" accept=".xlsx,.xls,.csv" onchange="importExcel(event)">
+      </div>
+
+      <!-- JSON + Reset -->
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <button class="secondary" onclick="exportData()">📥 Export JSON</button>
+        <button class="secondary" onclick="importPrompt()">📤 Import JSON</button>
+        <button class="secondary" onclick="resetData()" style="color:var(--color-error);border-color:var(--color-error);">🗑️ Reset All Data</button>
+        <input type="file" id="importFile" class="hidden" accept=".json" onchange="importData(event)">
+      </div>
     </div>
   </div>
 </div>
@@ -203,7 +231,11 @@ var PRICE_WEEKEND = 700;
 var PRICE_SINGLE = 80;
 
 var STORAGE_KEY = 'yadhanna_pool_pnl_v2';
+var SNAPSHOT_KEY = 'yadhanna_pool_snapshots';
+var AUTOSAVE_INTERVAL = 15 * 60 * 1000; // 15 minutes
+var MAX_SNAPSHOTS = 8; // Keep last 2 hours (8 x 15min)
 
+// === STORAGE HELPERS ===
 var memStore = {};
 function sGet(k) { try { return localStorage.getItem(k); } catch(e) { return memStore[k] || null; } }
 function sSet(k, v) { try { localStorage.setItem(k, v); } catch(e) { memStore[k] = v; } }
@@ -211,6 +243,10 @@ function sSet(k, v) { try { localStorage.setItem(k, v); } catch(e) { memStore[k]
 function loadActuals() {
   var raw = sGet(STORAGE_KEY);
   if (raw) { try { return JSON.parse(raw); } catch(e) {} }
+  return getDefaultData();
+}
+
+function getDefaultData() {
   var data = {};
   for (var i = 0; i < weeks.length; i++) {
     data[weeks[i]] = { income: i === 0 ? 243700 : 0, expenses: i === 0 ? 165000 : 0, subs: 0, midweek: 0, weekend: 0, single: 0, events: 0 };
@@ -220,6 +256,154 @@ function loadActuals() {
 
 function saveActuals(data) { sSet(STORAGE_KEY, JSON.stringify(data)); }
 
+// === AUTO-SAVE SNAPSHOTS ===
+function loadSnapshots() {
+  var raw = sGet(SNAPSHOT_KEY);
+  if (raw) { try { return JSON.parse(raw); } catch(e) {} }
+  return [];
+}
+
+function saveSnapshot() {
+  var snapshots = loadSnapshots();
+  var now = new Date();
+  snapshots.push({
+    timestamp: now.toISOString(),
+    label: now.toLocaleString('he-IL', { day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit' }),
+    data: loadActuals()
+  });
+  // Keep only last MAX_SNAPSHOTS
+  if (snapshots.length > MAX_SNAPSHOTS) {
+    snapshots = snapshots.slice(snapshots.length - MAX_SNAPSHOTS);
+  }
+  sSet(SNAPSHOT_KEY, JSON.stringify(snapshots));
+  populateSnapshotSelect();
+}
+
+function populateSnapshotSelect() {
+  var sel = document.getElementById('snapshot-select');
+  var snapshots = loadSnapshots();
+  sel.innerHTML = '';
+  if (snapshots.length === 0) {
+    var opt = document.createElement('option');
+    opt.textContent = 'No snapshots yet';
+    sel.appendChild(opt);
+    return;
+  }
+  for (var i = snapshots.length - 1; i >= 0; i--) {
+    var opt = document.createElement('option');
+    opt.value = i;
+    var mins = Math.round((Date.now() - new Date(snapshots[i].timestamp).getTime()) / 60000);
+    opt.textContent = snapshots[i].label + ' (' + mins + ' min ago)';
+    sel.appendChild(opt);
+  }
+}
+
+function restoreSnapshot() {
+  var sel = document.getElementById('snapshot-select');
+  var idx = parseInt(sel.value);
+  var snapshots = loadSnapshots();
+  if (isNaN(idx) || !snapshots[idx]) {
+    showToast('No snapshot to restore');
+    return;
+  }
+  if (!confirm('Restore data from ' + snapshots[idx].label + '? Current data will be overwritten.')) return;
+  saveActuals(snapshots[idx].data);
+  showToast('Restored from ' + snapshots[idx].label);
+  populateWeekSelect();
+  renderDashboard();
+}
+
+// Start auto-save timer
+setInterval(saveSnapshot, AUTOSAVE_INTERVAL);
+// Save an initial snapshot on load
+setTimeout(saveSnapshot, 5000);
+
+// === EXCEL EXPORT ===
+function exportExcel() {
+  var actuals = loadActuals();
+  var rows = [['Week', 'Income', 'Expenses', 'Subscriptions', 'Midweek Passes', 'Weekend Passes', 'Single Entries', 'Events (₪)']];
+  for (var i = 0; i < weeks.length; i++) {
+    var e = actuals[weeks[i]] || {};
+    rows.push([
+      weeks[i],
+      e.income || 0,
+      e.expenses || 0,
+      e.subs || 0,
+      e.midweek || 0,
+      e.weekend || 0,
+      e.single || 0,
+      e.events || 0
+    ]);
+  }
+  var ws = XLSX.utils.aoa_to_sheet(rows);
+  // Set column widths
+  ws['!cols'] = [{wch:8},{wch:12},{wch:12},{wch:14},{wch:14},{wch:14},{wch:14},{wch:12}];
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Actuals');
+  XLSX.writeFile(wb, 'pool_actuals_' + new Date().toISOString().slice(0,10) + '.xlsx');
+  showToast('Excel exported!');
+}
+
+// === EXCEL IMPORT ===
+function importExcel(event) {
+  var file = event.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      var data = new Uint8Array(e.target.result);
+      var workbook = XLSX.read(data, { type: 'array' });
+      var sheet = workbook.Sheets[workbook.SheetNames[0]];
+      var json = XLSX.utils.sheet_to_json(sheet);
+
+      var actuals = loadActuals();
+      var imported = 0;
+
+      for (var r = 0; r < json.length; r++) {
+        var row = json[r];
+        var week = row['Week'] || row['week'] || '';
+        week = String(week).trim();
+        if (weeks.indexOf(week) === -1) continue;
+
+        actuals[week] = {
+          income: parseFloat(row['Income'] || row['income'] || 0) || 0,
+          expenses: parseFloat(row['Expenses'] || row['expenses'] || 0) || 0,
+          subs: parseInt(row['Subscriptions'] || row['subscriptions'] || row['Subs'] || 0) || 0,
+          midweek: parseInt(row['Midweek Passes'] || row['midweek'] || row['Midweek'] || 0) || 0,
+          weekend: parseInt(row['Weekend Passes'] || row['weekend'] || row['Weekend'] || 0) || 0,
+          single: parseInt(row['Single Entries'] || row['single'] || row['Single'] || 0) || 0,
+          events: parseFloat(row['Events (₪)'] || row['events'] || row['Events'] || 0) || 0
+        };
+        imported++;
+      }
+
+      saveActuals(actuals);
+      showToast('Imported ' + imported + ' weeks from Excel!');
+      populateWeekSelect();
+      renderDashboard();
+    } catch (err) {
+      showToast('Error reading Excel: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  event.target.value = '';
+}
+
+// === DOWNLOAD TEMPLATE ===
+function downloadTemplate() {
+  var rows = [['Week', 'Income', 'Expenses', 'Subscriptions', 'Midweek Passes', 'Weekend Passes', 'Single Entries', 'Events (₪)']];
+  for (var i = 0; i < weeks.length; i++) {
+    rows.push([weeks[i], '', '', '', '', '', '', '']);
+  }
+  var ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{wch:8},{wch:12},{wch:12},{wch:14},{wch:14},{wch:14},{wch:14},{wch:12}];
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Actuals');
+  XLSX.writeFile(wb, 'pool_actuals_template.xlsx');
+  showToast('Template downloaded!');
+}
+
+// === UI FUNCTIONS ===
 function switchTab(tab) {
   var tabs = document.querySelectorAll('.tab');
   for (var i = 0; i < tabs.length; i++) {
@@ -312,10 +496,7 @@ function showToast(msg) {
 function cumulative(arr) {
   var result = [];
   var sum = 0;
-  for (var i = 0; i < arr.length; i++) {
-    sum += arr[i];
-    result.push(sum);
-  }
+  for (var i = 0; i < arr.length; i++) { sum += arr[i]; result.push(sum); }
   return result;
 }
 
@@ -471,15 +652,12 @@ function importData(event) {
     } catch (err) { showToast('Invalid JSON file'); }
   };
   reader.readAsText(file);
+  event.target.value = '';
 }
 
 function resetData() {
   if (!confirm('Are you sure? This will delete all logged actuals and reset to starting values (week 22/5 only).')) return;
-  var data = {};
-  for (var i = 0; i < weeks.length; i++) {
-    data[weeks[i]] = { income: i === 0 ? 243700 : 0, expenses: i === 0 ? 165000 : 0, subs: 0, midweek: 0, weekend: 0, single: 0, events: 0 };
-  }
-  saveActuals(data);
+  saveActuals(getDefaultData());
   showToast('Data reset to initial state');
   populateWeekSelect();
   renderDashboard();
@@ -487,6 +665,7 @@ function resetData() {
 
 // Init
 populateWeekSelect();
+populateSnapshotSelect();
 renderDashboard();
 </script>
 </body>
